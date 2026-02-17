@@ -1,0 +1,59 @@
+{
+    "Messages": [
+        {
+            "MessageId": "d8fab22f-fb5b-4634-9fc5-4b2a3e52de53",
+            "ReceiptHandle": "AQEBQmXsHxR4PG0xt61CnAnG+B5c345xgXlnVf6tT0UDtnyx10Mc24t0aT5qPF/cBQK3ptCcsmyrzDlvgm1cU8k1hN70jqxMheItg64ZgFKRLgL0IhNppYUYZ7sVZkoCj7aRoFqwExWfX50hTV8II2rUyCkIK0SwKm+ycsLIQj9GaXq8sY5yU14/59M+Qylo4QcviyyKz77SJvPaGsUB+uBBqq2fgOLVVBTScxyGTy3DY8NjglwzAE5TQ8H5UUvvIG+I3Jgte+j0DJZAz3WhNbzSfHnHVjzg/JQmz9wzBm50Z9sXm3nbKAAB2Mqc51Zyl4ZpdyeRy/+Wpw/fQ3yOfCt2Jzag8czShxf3TxjF3zOS4M25wuD0qyn7nfzADRBWpaf/DQpgyH0mihd7axCY9zjnDw==",
+            "MD5OfBody": "54bda6a606fa91d04dbaf316ef6a12f7",
+            "Body": {
+                "Records": [
+                    {
+                        "eventVersion": "2.1",
+                        "eventSource": "aws:s3",
+                        "awsRegion": "ap-south-1",
+                        "eventTime": "2026-01-12T12:15:18.442Z",
+                        "eventName": "ObjectCreated:Put",
+                        "userIdentity": {
+                            "principalId": "A3FSUD10EGP3WM"
+                        },
+                        "requestParameters": {
+                            "sourceIPAddress": "192.140.152.79"
+                        },
+                        "responseElements": {
+                            "x-amz-request-id": "6JNGX0Y24YHCR2B6",
+                            "x-amz-id-2": "SltjzQSUziefOC7D1xCma1u79vO9eSYa9jbxSqsvcT9zyFJk/n8VgbfDKE5hLfHgqJHxo0lZtVNQe3vTyhdaajcfFjj7I6wNrLTrCmHBxHI="
+                        },
+                        "s3": {
+                            "s3SchemaVersion": "1.0",
+                            "configurationId": "RawVideosToSQS",
+                            "bucket": {
+                                "name": "shiman-raw-videos",
+                                "ownerIdentity": {
+                                    "principalId": "A3FSUD10EGP3WM"
+                                },
+                                "arn": "arn:aws:s3:::shiman-raw-videos"
+                            },
+                            "object": {
+                                "key": "videos/videos/test_s3.mp4",
+                                "size": 589467,
+                                "eTag": "2e60d0960055861866133998ca0da3e4",
+                                "sequencer": "006964E5D662467662"
+                            }
+                        }
+                    }
+                ]
+            }
+        }
+    ],
+    "ResponseMetadata": {
+        "RequestId": "ec2ca429-762d-51d1-aa20-c5f6606ae17d",
+        "HTTPStatusCode": 200,
+        "HTTPHeaders": {
+            "x-amzn-requestid": "ec2ca429-762d-51d1-aa20-c5f6606ae17d",
+            "date": "Mon,12 Jan 2026 15: 32: 23 GMT",
+            "content-type": "application/x-amz-json-1.0",
+            "content-length": "1410",
+            "connection": "keep-alive"
+        },
+        "RetryAttempts": 0
+    }
+}
