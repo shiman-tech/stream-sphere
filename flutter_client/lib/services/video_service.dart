@@ -7,7 +7,7 @@ class VideoService{
 
   final FlutterSecureStorage storage = FlutterSecureStorage();
 
-  final backendUrl = "http://192.168.1.11:8000/videos";
+  final backendUrl = "http://192.168.1.12:8000/videos";
 
   Future<Map<String, String>> _getCookieHeader() async {
     final access_token = await storage.read(key: "access_token");

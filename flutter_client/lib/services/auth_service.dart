@@ -5,7 +5,7 @@ import 'dart:convert';
 
 class AuthService {
   final FlutterSecureStorage storage = FlutterSecureStorage();
-  final backendUrl = "http://192.168.1.11:8000/auth";
+  final backendUrl = "http://192.168.1.12:8000/auth";
 
   Future<void> _storeCookies(http.Response response) async {
     String? cookies = response.headers['set-cookie'];

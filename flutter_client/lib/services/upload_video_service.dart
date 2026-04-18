@@ -7,7 +7,7 @@ import 'package:http/http.dart' as http;
 class UploadVideoService {
   final FlutterSecureStorage storage = FlutterSecureStorage();
 
-  final backendUrl = "http://192.168.1.11:8000/upload/video";
+  final backendUrl = "http://192.168.1.12:8000/upload/video";
 
   Future<Map<String, String>> _getCookieHeader() async {
     final access_token = await storage.read(key: "access_token");
