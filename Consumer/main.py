@@ -31,7 +31,7 @@ def poll_sqs():
                 response = ecs_client.run_task(
                     cluster="arn:aws:ecs:ap-south-1:251736014202:cluster/Shiman26TranscoderService",
                     launchType="FARGATE",
-                    taskDefinition="arn:aws:ecs:ap-south-1:251736014202:task-definition/video-transcoder:9",
+                    taskDefinition="arn:aws:ecs:ap-south-1:251736014202:task-definition/video-transcoder:11",
                     overrides={
                         "containerOverrides": [
                             {
