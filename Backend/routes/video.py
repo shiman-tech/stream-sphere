@@ -62,14 +62,18 @@ def get_video_info(
     return video
 
 @router.put("/")
-def update_video_by_id(video_id: str,db : Session = Depends(get_db)):
+def update_video_by_id(
+    video_id: str,
+    status: ProcessingStatus = ProcessingStatus.COMPLETED,
+    db: Session = Depends(get_db),
+):
 
     video=db.query(Video).filter(Video.id == video_id).first()
 
     if not video:
         raise HTTPException(404, "Video not found")
     
-    video.is_processing =ProcessingStatus.COMPLETED
+    video.is_processing = status
 
     db.commit()
     db.refresh(video)
