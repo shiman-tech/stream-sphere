@@ -12,8 +12,6 @@ class SignupPage extends StatefulWidget {
 
   static route() => MaterialPageRoute(builder: (context) => SignupPage());
 
-  
-
   @override
   State<SignupPage> createState() => _SignupPageState();
 }
@@ -24,7 +22,6 @@ class _SignupPageState extends State<SignupPage> {
   final emailController = TextEditingController();
   final formKey = GlobalKey<FormState>();
 
-
   @override
   void dispose() {
     nameController.dispose();
@@ -34,40 +31,36 @@ class _SignupPageState extends State<SignupPage> {
     super.dispose();
   }
 
-  void signUp(BuildContext context) async{
-    if(formKey.currentState!.validate()){
+  void signUp(BuildContext context) async {
+    if (formKey.currentState!.validate()) {
       context.read<AuthCubit>().signUpUser(
-        name:nameController.text.trim(),
-        email:emailController.text.trim(),
-        password: passwordController.text.trim()
+        name: nameController.text.trim(),
+        email: emailController.text.trim(),
+        password: passwordController.text.trim(),
       );
     }
-
   }
-
-  
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: BlocConsumer<AuthCubit,AuthState>(
-
-        listener: (context,state){
-          if(state is AuthSignupSuccess){
+      body: BlocConsumer<AuthCubit, AuthState>(
+        listener: (context, state) {
+          if (state is AuthSignupSuccess) {
             showSnackBar(state.message, context);
-            Navigator.push(context,ConfirmSignupPage.route(emailController.text.trim()));
+            Navigator.push(
+              context,
+              ConfirmSignupPage.route(emailController.text.trim()),
+            );
+          } else if (state is AuthError) {
+            print(state.error);
+            showSnackBar(state.error, context);
           }
-          else if( state is AuthError){
-            showSnackBar(state.error,context);
-          }
-
         },
-        builder: (context,state){
-          if(state is AuthLoading){
-            return   Center(child: CircularProgressIndicator.adaptive());
+        builder: (context, state) {
+          if (state is AuthLoading) {
+            return Center(child: CircularProgressIndicator.adaptive());
           }
-
-        
 
           return Padding(
             padding: const EdgeInsets.all(15.0),
@@ -118,7 +111,7 @@ class _SignupPageState extends State<SignupPage> {
                   const SizedBox(height: 20),
                   ElevatedButton(
                     onPressed: () {
-                      if(mounted){
+                      if (mounted) {
                         signUp(context);
                       }
                     },
@@ -127,7 +120,7 @@ class _SignupPageState extends State<SignupPage> {
                       style: TextStyle(fontSize: 16, color: Colors.white),
                     ),
                   ),
-          
+
                   const SizedBox(height: 30),
                   GestureDetector(
                     onTap: () {
@@ -137,7 +130,7 @@ class _SignupPageState extends State<SignupPage> {
                       text: TextSpan(
                         text: 'Already have an account? ',
                         style: Theme.of(context).textTheme.titleMedium,
-          
+
                         children: [
                           TextSpan(
                             text: 'Sign In',
@@ -152,7 +145,7 @@ class _SignupPageState extends State<SignupPage> {
               ),
             ),
           );
-        }
+        },
       ),
     );
   }
