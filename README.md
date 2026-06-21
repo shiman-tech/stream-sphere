@@ -1,7 +1,7 @@
 ## Stream Sphere – YouTube‑Style Video Streaming Platform
 
 Stream Sphere is a full‑stack YouTube‑style video platform.  
-Users can sign up, upload videos and thumbnails, and stream processed multi‑resolution video content through a Flutter client backed by a FastAPI microservice architecture and an AWS‑based transcoding pipeline.
+Users can sign up, upload videos and thumbnails, and stream processed multi‑resolution video content through a Flutter client backed by a FastAPI microservice architecture and an AWS‑based processing pipeline with **Rekognition content moderation** before publish.
 
 ---
 
@@ -17,15 +17,19 @@ Users can sign up, upload videos and thumbnails, and stream processed multi‑re
 - **Consumer** (SQS → ECS trigger)
   - Long‑running worker that polls an AWS SQS queue for S3 upload events.
   - Starts an ECS Fargate task for transcoding whenever a new raw video is uploaded.
-- **transcoder** (FFmpeg worker)
-  - Containerized Python service that downloads raw videos from S3, transcodes them into multiple resolutions (DASH), uploads processed segments and manifests to an S3 bucket, and calls back the Backend to mark processing as completed.
+- **transcoder** (FFmpeg + moderation worker)
+  - Containerized Python service that downloads raw videos from S3, runs **AWS Rekognition** content moderation on sampled frames, and only then transcodes allowed videos into multiple resolutions (DASH). Blocked uploads are rejected and removed from raw storage; borderline uploads are held for review.
 
 Data flow (simplified):
 1. User uploads video/thumbnail from the Flutter client via S3 pre‑signed URLs (from Backend).
 2. S3 upload event is sent to SQS.
 3. Consumer polls SQS and launches a transcoder ECS task.
-4. Transcoder downloads raw video from S3, runs FFmpeg, uploads processed outputs to the processed‑videos bucket, and notifies Backend (`PUT /videos?video_id=...`).
-5. Backend marks the video as processed; clients fetch public/processed video metadata and play via a CDN/CloudFront URL.
+4. Transcoder downloads raw video from S3 and runs **`moderate_video()`** (FFmpeg frame sampling → Rekognition `DetectModerationLabels`).
+5. Based on moderation outcome:
+   - **ALLOW** → FFmpeg transcode → upload processed outputs to S3 → Backend `PUT /videos?video_id=...&status=COMPLETED`
+   - **BLOCK** → delete raw video from S3 → Backend `status=FAILED`
+   - **REVIEW** → hold upload → Backend `status=IN_PROGRESS` (manual review)
+6. Clients fetch public **completed** video metadata and play via a CDN/CloudFront URL.
 
 ---
 
@@ -45,7 +49,8 @@ Data flow (simplified):
 - **Consumer / Transcoder Services**
   - Python, `boto3`, `pydantic_settings`, `python-dotenv`, `requests`
   - AWS **ECS Fargate** (tasks launched by Consumer)
-  - **FFmpeg** (installed in the transcoder Docker image) for multi‑resolution DASH transcoding
+  - **FFmpeg** (installed in the transcoder Docker image) for frame extraction and multi‑resolution DASH transcoding
+  - AWS **Rekognition** (`DetectModerationLabels`) for sexual/violent content detection before publish
 - **Flutter Client**
   - **Flutter** (Dart SDK ^3.9.2)
   - State management: **flutter_bloc**
@@ -111,7 +116,7 @@ Key files:
 - **Video routes (`/videos`)**
   - `GET /videos/all` – Lists all **public** videos that have `is_processing=COMPLETED`.
   - `GET /videos?video_id=...` – Returns a single video, using Redis cache when available; supports `PUBLIC` and `UNLISTED` visibility.
-  - `PUT /videos?video_id=...` – Marks a video as `COMPLETED` after processing (used by the transcoder callback).
+  - `PUT /videos?video_id=...&status=...` – Updates processing status (used by the transcoder callback). Accepts `COMPLETED`, `FAILED`, or `IN_PROGRESS` (defaults to `COMPLETED` if omitted).
 
 ### Local Backend Setup
 
@@ -165,28 +170,67 @@ From `requirements.txt`:
 
 The transcoder service runs as an ECS Fargate task:
 - Downloads the raw video from S3 (`S3_BUCKET` / `S3_KEY`).
-- Transcodes the video into multiple resolutions using **FFmpeg** and DASH.
+- Runs **content moderation** on sampled frames before any transcoding compute is spent.
+- Transcodes allowed videos into multiple resolutions using **FFmpeg** and DASH.
 - Uploads processed segments and manifests to a processed‑videos S3 bucket with public‑read ACL.
-- Calls back to the Backend to mark the video as processed.
+- Calls back to the Backend with an explicit processing status.
+
+### Content Moderation Pipeline
+
+Moderation runs **inside the transcoder** immediately after download and **before** `transcode_video()`:
+
+```
+Download raw video (S3)
+        ↓
+moderate_video()
+  • FFmpeg extracts JPEG frames (sampled every N seconds, capped at M frames)
+  • Rekognition DetectModerationLabels on each frame
+  • Decision: ALLOW | BLOCK | REVIEW
+        ↓
+ALLOW  → transcode → upload processed → status COMPLETED
+BLOCK  → delete raw S3 object      → status FAILED
+REVIEW → hold for admin             → status IN_PROGRESS
+```
+
+**Decision logic** (configurable via environment / `secret_keys.py`):
+- **BLOCK** – high‑confidence sexual or violent labels (e.g. explicit nudity, graphic violence) above `MODERATION_BLOCK_CONFIDENCE` (default 85%).
+- **REVIEW** – softer or ambiguous labels (e.g. suggestive, weapons violence) above `MODERATION_REVIEW_CONFIDENCE` (default 70%).
+- **ALLOW** – no labels above thresholds; pipeline continues to FFmpeg.
+
+If moderation itself fails (e.g. frame extraction or Rekognition error), the worker **fails closed** to manual review (`IN_PROGRESS`) rather than auto‑publishing.
+
+**Moderation environment variables** (transcoder task):
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `MODERATION_MIN_CONFIDENCE` | `60.0` | Minimum Rekognition label confidence to consider |
+| `MODERATION_BLOCK_CONFIDENCE` | `85.0` | Threshold for auto‑block |
+| `MODERATION_REVIEW_CONFIDENCE` | `70.0` | Threshold for manual review |
+| `MODERATION_SAMPLE_EVERY_SECONDS` | `3` | Extract ~1 frame every N seconds |
+| `MODERATION_MAX_FRAMES` | `30` | Cap Rekognition API calls per video |
 
 Key components:
 - `Dockerfile`
   - Based on `python:3.11-slim`.
-  - Installs **FFmpeg** via `apt-get`.
+  - Installs **FFmpeg** via `apt-get` (used for both moderation frame extraction and DASH transcoding).
   - Installs Python dependencies from `requirements.txt` and runs `python main.py`.
 - `main.py`
   - Defines `VideoTranscoder` class encapsulating:
-    - S3 client with region and credentials from `SecretKeys`.
+    - S3 and **Rekognition** clients with region and credentials from `SecretKeys`.
     - `download_video()` – pulls the raw video into a local workspace.
-    - `transcode_video()` – executes a complex FFmpeg command to generate multi‑resolution DASH (`manifest.mpd`).
+    - `moderate_video()` – samples frames with FFmpeg, calls Rekognition, returns `ALLOW` / `BLOCK` / `REVIEW`.
+    - `delete_raw_video()` – removes blocked content from the raw videos bucket.
+    - `transcode_video()` – executes an FFmpeg command to generate multi‑resolution DASH (`manifest.mpd`).
     - `upload_files()` – recursively uploads the resulting files to the processed‑videos bucket, inferring correct `ContentType` and setting `ACL: public-read`.
-    - `update_video()` – `PUT` to `BACKEND_URL/videos?video_id=S3_KEY` to set `is_processing=COMPLETED`.
-  - Orchestrates the full workflow and cleans up temporary files.
+    - `update_video(status)` – `PUT` to `BACKEND_URL/videos?video_id=S3_KEY&status=...`.
+  - Orchestrates the full workflow in `process_video()` and cleans up temporary files.
 
 ### Dependencies
 
 From `requirements.txt`:
 - `boto3`, `pydantic_settings`, `python-dotenv`, `requests`
+
+**IAM note:** the transcoder task role needs `rekognition:DetectModerationLabels` in addition to S3 read/write/delete on raw and processed buckets.
 
 ---
 
@@ -275,7 +319,7 @@ Key features:
 
 - `Backend/` – FastAPI app, SQLAlchemy models, Dockerfile, and docker‑compose for API + DB + Redis.
 - `Consumer/` – SQS polling worker that launches ECS Fargate transcoder tasks.
-- `transcoder/` – FFmpeg‑based transcoding worker container.
+- `transcoder/` – Rekognition moderation + FFmpeg transcoding worker container.
 - `flutter_client/` – Flutter/BLoC client application for auth, upload, and playback.
 
 This README is generated based on the current codebase; update it as you evolve Stream Sphere’s features and infrastructure.
